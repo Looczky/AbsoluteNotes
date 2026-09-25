@@ -1,0 +1,43 @@
+services:
+  app:
+    build: .
+    image: absolute-notes:local
+    restart: unless-stopped
+    environment:
+      ALLOWED_ORIGINS: https://${NOTES_HOST:-notes.home.arpa}
+      OWNER_PASSWORD_HASH_FILE: /run/secrets/owner_password_hash
+    secrets:
+      - owner_password_hash
+    volumes:
+      - notes-data:/data
+      - notes-backups:/backups
+    expose:
+      - "3000"
+    networks:
+      - private
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      NOTES_HOST: ${NOTES_HOST:-notes.home.arpa}
+    ports:
+      - "${NOTES_BIND_IP:-127.0.0.1}:443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - private
+    depends_on:
+      app:
+        condition: service_healthy
+secrets:
+  owner_password_hash:
+    file: ./secrets/owner-password-hash
+volumes:
+  notes-data:
+  notes-backups:
+  caddy-data:
+  caddy-config:
+networks:
+  private:
