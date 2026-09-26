@@ -21,7 +21,7 @@ import {
 import { displayTitle, excerpt, type Note, type Notebook } from '@absolute/domain';
 import type { Application } from './bootstrap';
 import { useNotes } from './features/use-notes';
-import { Login } from './features/Login';
+import { ServerConnection } from './features/ServerConnection';
 import { Editor } from './features/Editor';
 import { Settings } from './features/Settings';
 import { saveFile } from './adapters/files';
@@ -32,7 +32,7 @@ export function App({ application: app }: { application: Application }) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
-  const [login, setLogin] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [sidebar, setSidebar] = useState(false);
   const [notebookDialog, setNotebookDialog] = useState(false);
   const [notebookName, setNotebookName] = useState('');
@@ -123,7 +123,6 @@ export function App({ application: app }: { application: Application }) {
         <p>Opening your notebook…</p>
       </div>
     );
-  if (!state.connected) return <Login connect={state.connect} />;
   return (
     <div className={`workspace ${selected ? 'has-selection' : ''}`}>
       {sidebar && (
@@ -227,7 +226,7 @@ export function App({ application: app }: { application: Application }) {
           <div className="local-message">
             <span className="status-dot" />
             <span>
-              Your space. Your notes.<small>Always available offline.</small>
+              Your space. Your notes.<small>Saved on your device.</small>
             </span>
           </div>
           <button className="settings-link" onClick={() => setSettings(true)}>
@@ -235,7 +234,7 @@ export function App({ application: app }: { application: Application }) {
             Settings & backups
           </button>
           <span className="version">
-            ABSOLUTENOTES <span>v0.1</span>
+            ABSOLUTENOTES <span>v0.2</span>
           </span>
         </div>
       </aside>
@@ -371,7 +370,7 @@ export function App({ application: app }: { application: Application }) {
         <footer className="sync-footer">
           <button
             onClick={() => {
-              if (state.needsLogin) setLogin(true);
+              if (!state.connected && !state.saveFailed) setConnecting(true);
               else void state.sync();
             }}
             title="Sync now"
@@ -449,11 +448,6 @@ export function App({ application: app }: { application: Application }) {
           </button>
         </div>
       )}
-      {state.needsLogin && !login && (
-        <button className="reconnect-pill" onClick={() => setLogin(true)}>
-          Sign in to resume sync
-        </button>
-      )}
       {settings && (
         <Settings
           app={app}
@@ -463,16 +457,15 @@ export function App({ application: app }: { application: Application }) {
             await state.refresh();
             await state.sync();
           }}
-          signIn={() => setLogin(true)}
+          connectServer={() => setConnecting(true)}
         />
       )}
-      {login && (
+      {connecting && (
         <div className="modal-backdrop">
-          <Login
-            reconnect
+          <ServerConnection
             connect={state.connect}
             initialUrl={app.transport?.serverUrl}
-            onCancel={() => setLogin(false)}
+            onCancel={() => setConnecting(false)}
           />
         </div>
       )}
@@ -528,7 +521,7 @@ export function App({ application: app }: { application: Application }) {
 }
 function LockIndicator() {
   return (
-    <span className="private-badge" title="Private workspace">
+    <span className="private-badge" title="Local workspace">
       <span />
     </span>
   );

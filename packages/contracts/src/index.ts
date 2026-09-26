@@ -67,6 +67,7 @@ export const sessionSchema = z.object({
   deviceName: z.string(),
 });
 export type SessionInfo = z.infer<typeof sessionSchema>;
+export const workspaceSchema = z.object({ workspaceId: id, generation: id });
 export const archiveSchema = z
   .object({
     format: z.literal('absolute-notes'),

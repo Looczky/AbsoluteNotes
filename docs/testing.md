@@ -1,5 +1,7 @@
 # AbsoluteNotes testing plan
 
+> Updated requirement (2026-09-26): password-free local use and optional server sync. The shipped app starts without sign-in, the default server requires no authentication, and Android accepts HTTP (including bare LAN addresses). No certificate installation is required. Earlier authentication/HTTPS sections below describe the initial design or future options, not current setup requirements.
+
 Status: executable unit, adapter, API, protocol, recovery, and browser suites are implemented. Android compiles; device testing remains a release requirement. The scenarios below also describe the ongoing quality standard, not a claim that every future scenario is automated.
 
 Tests are part of each feature, beginning with the first implementation change. Use Vitest for TypeScript unit and integration tests. Exercise domain rules and application operations without React, Android, a real network, or a running server. Supply small in-memory adapters, deterministic IDs, and controlled clocks through the same interfaces as production.

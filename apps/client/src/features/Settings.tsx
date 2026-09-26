@@ -1,23 +1,23 @@
 import { useRef, useState } from 'react';
-import { Download, HardDrive, LogOut, Trash2, Upload, X } from 'lucide-react';
+import { Download, HardDrive, Trash2, Upload, X } from 'lucide-react';
 import { archiveSchema } from '@absolute/contracts';
 import type { LocalRecord } from '@absolute/client-core';
 import type { Entity } from '@absolute/domain';
 import { saveFile } from '../adapters/files';
-import type { Application } from '../bootstrap';
+import { runtime, type Application } from '../bootstrap';
 
 export function Settings({
   app,
   records,
   close,
   imported,
-  signIn,
+  connectServer,
 }: {
   app: Application;
   records: LocalRecord[];
   close(): void;
   imported(): Promise<void>;
-  signIn(): void;
+  connectServer(): void;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
@@ -32,7 +32,7 @@ export function Settings({
         if (record.conflict?.remote && !record.conflict.remote.entity.deleted)
           entities.push({
             ...record.conflict.remote.entity,
-            id: crypto.randomUUID(),
+            id: runtime.id(),
             title: `${record.conflict.remote.entity.title.slice(0, 183)} (server copy)`,
           });
       const archive = {
@@ -97,14 +97,14 @@ export function Settings({
         <div className="settings-server">
           <HardDrive size={22} />
           <div>
-            <strong>Your private server</strong>
-            <p>{app.transport?.serverUrl || location.origin}</p>
+            <strong>{app.sync ? 'Your server' : 'On this device'}</strong>
+            <p>{app.transport ? app.transport.serverUrl || location.origin : 'Sync is optional'}</p>
           </div>
-          <span className="pill">Self-hosted</span>
+          <span className="pill">{app.sync ? 'Connected' : 'Local'}</span>
         </div>
         <p className="muted">
-          Your notes are saved on this device and synced to your server. Server backups run daily.
-          An exported archive gives you an additional copy you control.
+          Your notes are saved on this device. Connect a server to sync them across devices. Export
+          an archive whenever you want an additional copy.
         </p>
         <div className="settings-row">
           <div>
@@ -211,24 +211,19 @@ export function Settings({
         </div>
         <div className="settings-row">
           <div>
-            <strong>Server session</strong>
-            <p>Signing out stops sync. Local notes remain on this device.</p>
+            <strong>Sync server</strong>
+            <p>No account or password needed. Enter the address of your own server.</p>
           </div>
           <button
             onClick={() => {
-              void app.transport
-                ?.logout()
-                .then(() => {
-                  signIn();
-                  close();
-                })
-                .catch((error) => setMessage(String(error)));
+              connectServer();
+              close();
             }}
           >
-            <LogOut size={16} /> Sign out
+            <HardDrive size={16} /> {app.sync ? 'Server address' : 'Connect server'}
           </button>
         </div>
-        <p className="settings-version">AbsoluteNotes · 0.1.0</p>
+        <p className="settings-version">AbsoluteNotes · 0.2.0</p>
       </section>
     </div>
   );

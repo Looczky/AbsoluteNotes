@@ -1,15 +1,28 @@
-# Private server deployment
+# Local server setup
 
-## LAN or VPN with Docker Compose
+The current version has no authentication. Everyone who can reach the server can read and change its notes. HTTP requires no certificate. This matches the current prototype requirements.
 
-1. Install Docker Engine and Compose on your server. Generate `secrets/owner-password-hash` as described in the README.
-2. Copy `.env.example` to `.env`. Set `NOTES_BIND_IP` to the server's LAN address (for example `192.168.1.20`) and `NOTES_HOST` to your chosen private DNS name (default `notes.home.arpa`). Configure your router's DNS or local hosts files so that name resolves to the server on both the computer and phone. Loopback is the safe default and is only reachable on the server itself.
-3. The image runs as UID 1000 (`node`). Ensure that UID can read the mounted hash file; Compose file secrets retain host file permissions. Keep the enclosing secrets directory restricted and do not make the hash world-readable.
-4. Run `docker compose config --quiet`, then `docker compose up -d --build`. Use `docker compose logs app proxy` to diagnose startup. The app requires a healthy database and password configuration. Caddy terminates HTTPS with its own private CA and forwards to the app over the private Docker network.
-5. Export the public root certificate: `docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt ./absolute-notes-root.crt`. Import it into the computer/browser trust store and Android's CA certificate settings. Trust only the root from your own server. Keep Caddy's private CA key private. The Android network configuration explicitly permits user-installed CA certificates; cleartext HTTP is blocked.
-6. Open `https://notes.home.arpa` (or your configured hostname), sign in, and use the same address in Android. For off-site access, connect your own VPN to the LAN. Do not forward this service through your router unless you deliberately plan an internet deployment.
+## Start on this computer
 
-The Docker image includes production web assets and API. Persistent volumes hold the SQLite database, backups, and Caddy certificates. `docker compose down` retains them; do not add `--volumes` unless you intend to delete data. The APK bundles its own web assets, so changing the Android client requires installing a rebuilt APK.
+```bash
+npm ci
+npm run build
+npm start
+```
+
+The server listens on port 3000 on all interfaces by default and creates its database under `data/`. No `.env`, password, or certificate is required. Open `http://localhost:3000` on the computer. In Android, open Settings & backups → Connect server and enter the computer's LAN address, such as `192.168.1.25:3000`. Both devices must be on the same reachable LAN. The APK also works entirely locally before a server is connected.
+
+For a different port: `PORT=4173 npm start`. For computer-only access: `HOST=127.0.0.1 npm start`. Keep the process and computer running for sync. The APK accepts HTTP and HTTPS; a scheme is optional and defaults to HTTP. Existing workspace binding and offline data are preserved across app updates. A different workspace is still rejected to prevent accidentally mixing notes.
+
+The desktop website connects automatically to the server serving it. Browser offline reopening via a service worker works on localhost or HTTPS; plain LAN HTTP supports local saves and online use, but browser security rules prevent offline reopening of the website. The Android app bundles its interface and works offline normally.
+
+## Docker
+
+```bash
+docker compose up -d --build
+```
+
+This exposes the same password-free HTTP app on port 3000. Set `NOTES_BIND_IP` or `NOTES_PORT` to change the binding. The database and backups use persistent volumes; `docker compose down` retains them. Do not add `--volumes` unless you intend to delete data. Caddy and certificate installation are no longer part of the required setup.
 
 ## Backups
 
@@ -40,16 +53,10 @@ docker compose stop app
 docker compose run --rm --no-deps -e DATABASE_PATH=/data/recovered.sqlite app node apps/server/dist/restore-cli.js /backups/chosen-backup.sqlite
 ```
 
-Set `DATABASE_PATH: /data/recovered.sqlite` under the app's Compose environment before `docker compose up -d app`. Keep the previous files until recovery is verified. Restore retains the workspace ID but changes its generation and clears sessions and request receipts. Sign in again on devices. Their divergent local content becomes a recoverable conflict, not an automatic overwrite of the restored server. Review conflicts and confirm notes/notebooks before resuming normal use.
+Set `DATABASE_PATH: /data/recovered.sqlite` under the app's Compose environment before `docker compose up -d app`. Keep the previous files until recovery is verified. Restore retains the workspace ID but changes its generation and clears legacy sessions and request receipts. Reconnect devices. Their divergent local content becomes a recoverable conflict, not an automatic overwrite of the restored server. Review conflicts and confirm notes/notebooks before resuming normal use.
 
-## Upgrades and credentials
+## Updates
 
-Take and export a fresh backup before upgrading. Rebuild with `docker compose up -d --build`. The current schema is version 1; newer unsupported database schemas are refused. Future schema changes must add tested migrations. A database rollback needs its compatible application version and a backup.
+Back up first, then rebuild/restart the server. Normally install updated APKs over the old one to retain local notes. This 0.2.0 rebuild needs a reinstall because the previous temporary signing key was cleared; export any Android-only notes first. Future local builds use the retained key in `secrets/android-debug.keystore`. For website updates, save edits, close all tabs for the site, and reopen so the waiting service worker can activate. Use one editing tab per browser profile.
 
-To rotate the workspace password, generate a new hash in the existing secret file, preserve restrictive ownership/permissions, and restart the app (`docker compose restart app`). On startup a changed hash revokes every existing session. Devices retain their local notes and sign in again to resume sync.
-
-For web client updates, wait until local edits are saved, then close all tabs/windows for this site and reopen it so the waiting service worker activates. Keep one editing tab per browser profile; independent devices are supported, simultaneous editing tabs in the same profile are not coordinated.
-
-## Validation status
-
-The app's production builds, API/storage tests, backup/restore tests, desktop/mobile browser tests, and Android debug compilation have been run locally. Compose syntax passes validation. Docker image startup and private-CA connectivity from a physical Android device still need verification on the deployment host.
+To restore, keep the old database and WAL/SHM files together. Recovery preserves workspace identity, changes the sync generation, and asks devices to review divergent local copies through conflict resolution. No sign-in is needed.

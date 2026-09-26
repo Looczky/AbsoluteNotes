@@ -1,10 +1,40 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+test('starts without a password or server connection and syncs local drafts later', async ({
+  page,
+  isMobile,
+}) => {
+  const authRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/auth/')) authRequests.push(request.url());
+  });
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Create note', exact: true }).click();
+  const title = `Local first ${Date.now()}`;
+  await page.getByLabel('Note title').fill(title);
+  await page.getByLabel('Note content').fill('Written before any connection exists');
+  await expect(
+    page
+      .getByRole('region', { name: 'Note editor' })
+      .getByText('Saved on this device', { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByLabel('Note content')).toHaveValue('Written before any connection exists');
+  await page.unroute('**/api/**');
+  await page.reload();
+  await expect(page.getByText('Everything is synced', { exact: true })).toBeAttached();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByLabel('Note content')).toHaveValue('Written before any connection exists');
+  if (isMobile) await page.getByRole('button', { name: 'Back to notes' }).click();
+  expect(authRequests).toEqual([]);
+});
+
 test('writes, previews, searches, exports, and restores a note', async ({ page, isMobile }) => {
   await page.goto('/');
-  await page.getByLabel('Workspace password').fill('test-only-long-password');
-  await page.getByRole('button', { name: 'Open my notes' }).click();
   await page.getByRole('button', { name: 'Create note', exact: true }).click();
   const title = `Test note ${Date.now()}`;
   await page.getByLabel('Note title').fill(title);
@@ -41,8 +71,6 @@ test('reopens offline and synchronizes an offline edit after reconnect', async (
   isMobile,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Workspace password').fill('test-only-long-password');
-  await page.getByRole('button', { name: 'Open my notes' }).click();
   await page.getByRole('button', { name: 'Create note', exact: true }).click();
   const title = `Offline ${Date.now()}`;
   await page.getByLabel('Note title').fill(title);
@@ -70,8 +98,6 @@ test('reopens offline and synchronizes an offline edit after reconnect', async (
   const second = await context.browser()!.newContext();
   const secondPage = await second.newPage();
   await secondPage.goto('http://127.0.0.1:4174');
-  await secondPage.getByLabel('Workspace password').fill('test-only-long-password');
-  await secondPage.getByRole('button', { name: 'Open my notes' }).click();
   await secondPage.getByRole('button', { name: new RegExp(title) }).click();
   await expect(secondPage.getByLabel('Note content')).toHaveValue(
     'An idea written without a connection',
@@ -84,8 +110,6 @@ test('renames notebooks and imports an exported archive as separate copies', asy
   isMobile,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Workspace password').fill('test-only-long-password');
-  await page.getByRole('button', { name: 'Open my notes' }).click();
   if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('button', { name: 'Add notebook', exact: true }).click();
   const book = `Notebook ${Date.now()}`;

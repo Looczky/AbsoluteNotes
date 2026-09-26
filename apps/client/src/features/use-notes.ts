@@ -10,7 +10,6 @@ export function useNotes(app: Application) {
   const [connected, setConnected] = useState(Boolean(app.sync));
   const [status, setStatus] = useState('Saved on this device');
   const [error, setError] = useState('');
-  const [needsLogin, setNeedsLogin] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const failedSaves = useRef(new Map<string, Entity>());
@@ -31,7 +30,7 @@ export function useNotes(app: Application) {
     }, delay);
   }, []);
   const sync = useCallback(async () => {
-    if (!app.sync || !active.current) return;
+    if (!active.current) return;
     // Retries share the same queue as typing, so an old failed draft cannot
     // overwrite a newer save that arrives while storage is recovering.
     writes.current = writes.current.then(async () => {
@@ -49,11 +48,18 @@ export function useNotes(app: Application) {
     });
     await writes.current;
     if (failedSaves.current.size) return;
+    if (!app.sync && !app.autoConnect) {
+      setStatus('Saved on this device');
+      return;
+    }
     setStatus('Syncing…');
     try {
-      await app.sync.sync();
+      if (!app.sync) {
+        await app.connect('');
+        setConnected(true);
+      }
+      await app.sync!.sync();
       retry.current = 0;
-      setNeedsLogin(false);
       const next = await app.notes.list();
       const unsynced = next.some((record) => record.dirty || record.pending);
       setStatus(
@@ -68,8 +74,10 @@ export function useNotes(app: Application) {
     } catch (cause) {
       if (!active.current) return;
       if (cause instanceof SyncError && cause.code === 'authentication') {
-        setNeedsLogin(true);
-        setStatus('Sign in to sync');
+        setStatus('Server needs updating');
+        setError(
+          'This server still requires authentication. Update it to the password-free version.',
+        );
       } else if (cause instanceof SyncError && cause.code === 'network') {
         setStatus('Offline · saved on this device');
         schedule(retryDelay(retry.current++, Math.random()));
@@ -86,7 +94,7 @@ export function useNotes(app: Application) {
     void refresh()
       .then(() => {
         setReady(true);
-        if (app.sync) schedule(100);
+        if (app.sync || app.autoConnect) schedule(100);
       })
       .catch((cause) => {
         setReady(true);
@@ -186,10 +194,9 @@ export function useNotes(app: Application) {
     [app, schedule],
   );
   const connect = useCallback(
-    async (serverUrl: string, password: string) => {
-      await app.connect(serverUrl, password);
+    async (serverUrl: string) => {
+      await app.connect(serverUrl);
       setConnected(true);
-      setNeedsLogin(false);
       schedule(0);
     },
     [app, schedule],
@@ -200,7 +207,6 @@ export function useNotes(app: Application) {
     connected,
     status,
     error,
-    needsLogin,
     saving,
     saveFailed,
     save,

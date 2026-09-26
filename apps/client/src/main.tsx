@@ -5,7 +5,7 @@ import { bootstrap } from './bootstrap';
 import { App } from './App';
 import './styles.css';
 
-if (!Capacitor.isNativePlatform()) registerSW({ immediate: true });
+if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) registerSW({ immediate: true });
 const root = createRoot(document.getElementById('root')!);
 bootstrap()
   .then((application) => root.render(<App application={application} />))

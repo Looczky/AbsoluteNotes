@@ -1,12 +1,14 @@
 # AbsoluteNotes architecture
 
+> Updated requirement (2026-09-26): password-free local use and optional server sync. The shipped app starts without sign-in, the default server requires no authentication, and Android accepts HTTP (including bare LAN addresses). No certificate installation is required. Earlier authentication/HTTPS sections below describe the initial design or future options, not current setup requirements.
+
 Status: approved and implemented as the first working release. See [implementation notes](implementation.md) for current limits and verification.
 
 ## Product boundaries
 
 An Android app and a desktop website share one personal workspace. Both support offline writing and synchronize through a server owned by the user. The first version includes Markdown with formatting buttons and preview, checklists, notebooks, pinned notes, search, trash, export, and backup/restore.
 
-Access uses one owner password and remembered device sessions. There is no public registration. Deployment starts on a local network, with a user-managed VPN for remote access. HTTPS protects traffic; the server can read notes. End-to-end encryption is a separate future design decision, not a configuration switch.
+The current app has no authentication or registration. Android opens directly into local notes and server sync is optional. Deployment starts on a local network over HTTP; HTTPS remains an optional transport. Anyone who can reach the server can read and change notes. End-to-end encryption is a separate future design decision, not a configuration switch.
 
 ## System design
 
@@ -27,7 +29,7 @@ flowchart TB
     end
 
     subgraph Host[User-owned server]
-        HTTPS[HTTPS entry point]
+        HTTPS[HTTP API and website entry point]
         Web[Website files]
         API[Fastify API - authentication and validation]
         Services[Note and sync operations]
@@ -43,7 +45,7 @@ flowchart TB
     end
 
     Browser -->|Load website| HTTPS
-    Core <-->|HTTPS sync| HTTPS
+    Core <-->|HTTP or HTTPS sync| HTTPS
 ```
 
 The shared client core above represents the same code running independently on each device, with its own local database. Clients exchange changes through the API; they never open the server database directly. The server is a modular monolith: one application with explicit internal boundaries.
@@ -134,15 +136,15 @@ Browser storage can be cleared by the user, and a request for persistent storage
 
 Initial server records: workspace, notebooks, notes, device sessions, accepted mutation receipts, and an ordered change log. Notes contain Markdown, notebook membership, pin state, revision, and trash/deletion state. The client additionally stores its synchronized baseline, local edits, outbox, conflicts, and sync cursor. Schema migrations are versioned independently on server and clients.
 
-Every server operation receives its workspace scope from the authenticated session. The first version has one workspace; recording its identity prevents storage and sync assumptions from making future separation harder. This does not implement multiple users or make the application ready for them without further authorization work.
+Every server operation addresses the single configured workspace directly. The first version has one workspace; recording its identity prevents storage and sync assumptions from making future separation harder. This does not implement multiple users or make the application ready for them without further authorization work.
 
-The owner password is hashed using a maintained password-hashing library. Sessions can expire and be revoked. The browser uses a secure HttpOnly cookie with CSRF protection; Android uses an opaque session token stored through an [Android Keystore-backed credential adapter](https://developer.android.com/privacy-and-security/keystore). Tokens and note bodies are excluded from logs. Production CORS allows only configured clients. Local application data is excluded from [Android cloud backup](https://developer.android.com/identity/data/autobackup) to preserve the chosen self-hosting model.
+The default server has no sessions, password requirement, or authentication headers. An unauthenticated workspace discovery endpoint provides the workspace identity before sync. Payload validation, revision checks, and workspace matching remain in place to avoid corrupting or mixing notes. Local application data is excluded from Android cloud backup to preserve the chosen self-hosting model.
 
 Markdown preview must sanitize unsafe content and must not load remote images or embedded content automatically. The app bundles its assets and has no runtime dependency on third-party analytics, fonts, or hosted services.
 
 ## Deployment, recovery, and scaling
 
-Start with Docker Compose, a TLS reverse proxy, one Node.js API instance, and SQLite on local persistent storage. Serve the website from the same origin as the API. Enable foreign keys, explicit migrations, bounded transactions, and SQLite WAL where appropriate. WAL improves reader/writer concurrency but still permits only one writer at a time.
+Start with a Node.js API instance and SQLite on local persistent storage, optionally managed through Docker Compose. TLS is optional. Serve the website from the same origin as the API. Enable foreign keys, explicit migrations, bounded transactions, and SQLite WAL where appropriate. WAL improves reader/writer concurrency but still permits only one writer at a time.
 
 Scheduled backups use SQLite's supported consistent backup mechanism and are written outside the live database location. Sync is not a backup: deletions synchronize too. Include retention, a documented restore operation, and automated restore verification. After restoring an older server backup, rotate the sync generation and invalidate old sessions/cursors so clients cannot silently treat stale state as current. Export/import must preserve note content and organization; Markdown export is complemented by a full versioned archive.
 

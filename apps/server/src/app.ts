@@ -12,9 +12,9 @@ import type { Sessions } from './modules/sessions';
 
 export interface AppOptions {
   syncStore: ServerSyncStore;
-  sessions: Sessions;
+  sessions?: Sessions;
   allowedOrigins: string[];
-  secureCookies: boolean;
+  secureCookies?: boolean;
   staticRoot?: string;
   logger?: boolean;
 }
@@ -29,7 +29,7 @@ export async function buildApp(options: AppOptions) {
   const sync = new SyncService(options.syncStore);
   await app.register(cookie);
   await app.register(cors, {
-    origin: options.allowedOrigins,
+    origin: options.sessions ? options.allowedOrigins : true,
     credentials: true,
     methods: ['GET', 'POST'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
@@ -44,6 +44,7 @@ export async function buildApp(options: AppOptions) {
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
+        upgradeInsecureRequests: null,
       },
     },
     crossOriginEmbedderPolicy: false,
@@ -53,6 +54,7 @@ export async function buildApp(options: AppOptions) {
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
   });
   function authenticate(request: FastifyRequest, write = false) {
+    if (!options.sessions) return undefined;
     const bearer = request.headers.authorization?.startsWith('Bearer ')
       ? request.headers.authorization.slice(7)
       : undefined;
@@ -62,45 +64,52 @@ export async function buildApp(options: AppOptions) {
     return session;
   }
   app.get('/api/v1/health', async () => ({ status: 'ok' }));
-  app.post(
-    '/api/v1/auth/login',
-    { config: { rateLimit: { max: 8, timeWindow: '1 minute' } } },
-    async (request, reply) => {
-      if (request.headers.origin && !options.allowedOrigins.includes(request.headers.origin))
-        throw new ServiceError(403, 'invalid', 'Origin is not allowed.');
-      const input = loginSchema.parse(request.body);
-      const { token, session } = await options.sessions.login(input.password, input.deviceName);
-      if (!input.native)
-        reply.setCookie('session', token, {
-          httpOnly: true,
-          secure: options.secureCookies,
-          sameSite: 'strict',
-          path: '/',
-          maxAge: 30 * 24 * 60 * 60,
-        });
+  app.get('/api/v1/workspace', async (request) => {
+    authenticate(request);
+    return options.syncStore.info();
+  });
+  if (options.sessions) {
+    const sessions = options.sessions;
+    app.post(
+      '/api/v1/auth/login',
+      { config: { rateLimit: { max: 8, timeWindow: '1 minute' } } },
+      async (request, reply) => {
+        if (request.headers.origin && !options.allowedOrigins.includes(request.headers.origin))
+          throw new ServiceError(403, 'invalid', 'Origin is not allowed.');
+        const input = loginSchema.parse(request.body);
+        const { token, session } = await sessions.login(input.password, input.deviceName);
+        if (!input.native)
+          reply.setCookie('session', token, {
+            httpOnly: true,
+            secure: options.secureCookies,
+            sameSite: 'strict',
+            path: '/',
+            maxAge: 30 * 24 * 60 * 60,
+          });
+        return {
+          ...options.syncStore.info(),
+          csrf: session.csrf,
+          expiresAt: session.expiresAt,
+          deviceName: session.deviceName,
+          ...(input.native ? { token } : {}),
+        };
+      },
+    );
+    app.get('/api/v1/auth/session', async (request) => {
+      const session = authenticate(request)!;
       return {
         ...options.syncStore.info(),
         csrf: session.csrf,
         expiresAt: session.expiresAt,
         deviceName: session.deviceName,
-        ...(input.native ? { token } : {}),
       };
-    },
-  );
-  app.get('/api/v1/auth/session', async (request) => {
-    const session = authenticate(request);
-    return {
-      ...options.syncStore.info(),
-      csrf: session.csrf,
-      expiresAt: session.expiresAt,
-      deviceName: session.deviceName,
-    };
-  });
-  app.post('/api/v1/auth/logout', async (request, reply) => {
-    options.sessions.logout(authenticate(request, true));
-    reply.clearCookie('session', { path: '/' });
-    return { ok: true };
-  });
+    });
+    app.post('/api/v1/auth/logout', async (request, reply) => {
+      sessions.logout(authenticate(request, true)!);
+      reply.clearCookie('session', { path: '/' });
+      return { ok: true };
+    });
+  }
   app.get('/api/v1/sync/changes', async (request) => {
     authenticate(request);
     const query = z

@@ -50,6 +50,69 @@ async function login(native = true) {
     cookie: response.cookies[0]?.value,
   };
 }
+describe('password-free workspace', () => {
+  beforeEach(async () => {
+    await app.close();
+    app = await buildApp({ syncStore: store, allowedOrigins: [] });
+  });
+  it('discovers, writes and reads notes without credentials, cookies or CSRF tokens', async () => {
+    const workspace = await app.inject('/api/v1/workspace');
+    expect(workspace.statusCode).toBe(200);
+    expect(workspace.json()).toEqual(store.info());
+    expect(workspace.headers['set-cookie']).toBeUndefined();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/mutations',
+      headers: { origin: 'https://localhost' },
+      payload: {
+        generation: store.info().generation,
+        mutation: {
+          id: 'open-write',
+          baseRevision: 0,
+          entity: { ...newNote('open-note', now), body: 'No sign-in required' },
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect((await app.inject('/api/v1/sync/snapshot')).json().values[0].entity.body).toBe(
+      'No sign-in required',
+    );
+    expect((await app.inject('/api/v1/auth/session')).statusCode).toBe(404);
+    expect(workspace.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
+  });
+  it('accepts native preflight and still validates writes and workspace generation', async () => {
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/sync/mutations',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type',
+      },
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/sync/mutations',
+          payload: { invalid: true },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const result = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/mutations',
+      payload: {
+        generation: 'old',
+        mutation: { id: 'stale', baseRevision: 0, entity: newNote('note', now) },
+      },
+    });
+    expect(result.json().code).toBe('reset_required');
+  });
+});
 describe('authenticated API', () => {
   it('revokes existing sessions when the owner password changes, but retains them across normal restarts', async () => {
     const sessions = new SqliteSessionStore(database);

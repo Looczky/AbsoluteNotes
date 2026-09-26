@@ -2,13 +2,15 @@ import { Capacitor } from '@capacitor/core';
 import { NotesService, SyncEngine, type LocalNoteStore } from '@absolute/client-core';
 import { IndexedDbStore } from './adapters/indexeddb-store';
 import { HttpTransport } from './adapters/http';
-export const runtime = { id: () => crypto.randomUUID(), now: () => new Date().toISOString() };
+import { createId, normalizeServerUrl } from './connection';
+export const runtime = { id: createId, now: () => new Date().toISOString() };
 export interface Application {
   store: LocalNoteStore;
   notes: NotesService;
   transport: HttpTransport | null;
   sync: SyncEngine | null;
-  connect(serverUrl: string, password: string): Promise<void>;
+  autoConnect: boolean;
+  connect(serverUrl: string): Promise<void>;
 }
 export async function bootstrap(): Promise<Application> {
   if (!Capacitor.isNativePlatform() && navigator.storage?.persist) {
@@ -25,7 +27,8 @@ export async function bootstrap(): Promise<Application> {
     notes,
     transport: null,
     sync: null,
-    async connect(serverUrl, password) {
+    autoConnect: !Capacitor.isNativePlatform(),
+    async connect(serverUrl) {
       const previous = await notes.meta();
       const normalized = Capacitor.isNativePlatform() ? normalizeServerUrl(serverUrl) : '';
       if (previous && previous.serverUrl !== normalized)
@@ -34,8 +37,7 @@ export async function bootstrap(): Promise<Application> {
         );
       const transport = new HttpTransport(normalized);
       if (previous) transport.expectWorkspace(previous.workspaceId);
-      await transport.initialize();
-      const session = await transport.login(password);
+      const session = await transport.workspace();
       await notes.bind({
         workspaceId: session.workspaceId,
         generation: session.generation,
@@ -49,21 +51,7 @@ export async function bootstrap(): Promise<Application> {
   if (meta) {
     app.transport = new HttpTransport(meta.serverUrl);
     app.transport.expectWorkspace(meta.workspaceId);
-    await app.transport.initialize();
     app.sync = new SyncEngine(store, app.transport, runtime);
   }
   return app;
-}
-export function normalizeServerUrl(input: string): string {
-  const url = new URL(input);
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.pathname !== '/' ||
-    url.search ||
-    url.hash
-  )
-    throw new Error('Enter an HTTPS server origin, for example https://notes.home.arpa.');
-  return url.origin;
 }
