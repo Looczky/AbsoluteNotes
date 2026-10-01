@@ -33,7 +33,7 @@ npm ci
 npm run android:build
 ```
 
-`JAVA_HOME` must point to a full JDK including `javac`. The command rebuilds the web interface, copies it into Android, compiles the APK, and refreshes `artifacts/AbsoluteNotes-debug.apk` and `artifacts/AbsoluteNotes-0.2.0-debug.apk` with SHA-256 files. Running Gradle alone skips rebuilding the web interface. Local builds use the retained key under ignored `secrets/android-debug.keystore`. The APK is a development build, and physical-device runtime testing remains necessary.
+`JAVA_HOME` must point to a full JDK including `javac`. The command rebuilds the web interface, copies it into Android, compiles the APK, and refreshes `artifacts/AbsoluteNotes-debug.apk` and `artifacts/AbsoluteNotes-0.3.1-debug.apk` with SHA-256 files. Running Gradle alone skips rebuilding the web interface. Local builds use the retained key under ignored `secrets/android-debug.keystore`. The published 0.2.0 APK has a different signing certificate, so export any Android-only notes before uninstalling it and installing 0.3.1. The APK is a development build, and physical-device runtime testing remains necessary.
 
 ## Tests
 

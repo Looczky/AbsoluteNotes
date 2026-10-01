@@ -57,6 +57,6 @@ Set `DATABASE_PATH: /data/recovered.sqlite` under the app's Compose environment 
 
 ## Updates
 
-Back up first, then rebuild/restart the server. Normally install updated APKs over the old one to retain local notes. This 0.2.0 rebuild needs a reinstall because the previous temporary signing key was cleared; export any Android-only notes first. Future local builds use the retained key in `secrets/android-debug.keystore`. For website updates, save edits, close all tabs for the site, and reopen so the waiting service worker can activate. Use one editing tab per browser profile.
+Back up first, then rebuild/restart the server. The published 0.2.0 APK has a different signing certificate from 0.3.1, so export any Android-only notes before uninstalling 0.2.0 and installing 0.3.1. Future local builds use the retained key in `secrets/android-debug.keystore` and can update 0.3.1 in place. For website updates, save edits, close all tabs for the site, and reopen so the waiting service worker can activate. Use one editing tab per browser profile.
 
 To restore, keep the old database and WAL/SHM files together. Recovery preserves workspace identity, changes the sync generation, and asks devices to review divergent local copies through conflict resolution. No sign-in is needed.
