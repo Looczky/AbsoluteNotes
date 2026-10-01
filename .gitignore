@@ -216,3 +216,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# AbsoluteNotes
+node_modules/
+coverage/
+.vitest/
+test-results/
+playwright-report/
+data/
+backups/
+*.sqlite
+*.sqlite-*
+*.db-wal
+*.db-shm
+*.tsbuildinfo
+android/local.properties
+**/.gradle/
+!*.spec.ts
+secrets/
+artifacts/

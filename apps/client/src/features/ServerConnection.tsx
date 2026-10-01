@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { HardDrive, X } from 'lucide-react';
+import { errorMessage } from '../polish';
 
 export function ServerConnection({
   connect,
@@ -27,25 +28,29 @@ export function ServerConnection({
         setError('');
         void connect(url)
           .then(onCancel)
-          .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not connect.'))
+          .catch((cause) =>
+            setError(
+              errorMessage(cause, 'Nie udało się połączyć z serwerem. Sprawdź adres i połączenie.'),
+            ),
+          )
           .finally(() => setBusy(false));
       }}
     >
       <header>
-        <h2 id="connect-title">Connect your server</h2>
+        <h2 id="connect-title">Połącz swój serwer</h2>
         <button
           type="button"
           className="icon-button"
-          aria-label="Close connection"
+          aria-label="Zamknij połączenie"
           onClick={onCancel}
         >
           <X size={20} />
         </button>
       </header>
-      <p className="muted">Sync your notes across devices. No account or password needed.</p>
+      <p className="muted">Synchronizuj notatki między urządzeniami. Bez konta i hasła.</p>
       {native ? (
         <label>
-          Server address
+          Adres serwera
           <input
             autoFocus
             type="text"
@@ -60,7 +65,7 @@ export function ServerConnection({
           />
         </label>
       ) : (
-        <p>This website uses its own server: {location.origin}</p>
+        <p>Ta strona korzysta z własnego serwera: {location.origin}</p>
       )}
       {error && (
         <p className="error-box" role="alert">
@@ -69,10 +74,10 @@ export function ServerConnection({
       )}
       <button className="primary wide" type="submit" disabled={busy}>
         <HardDrive size={17} />
-        {busy ? 'Connecting…' : 'Connect server'}
+        {busy ? 'Łączenie…' : 'Połącz z serwerem'}
       </button>
       <button className="text-button wide" type="button" onClick={onCancel}>
-        Keep using this device only
+        Korzystaj tylko z tego urządzenia
       </button>
     </form>
   );

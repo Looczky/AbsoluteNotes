@@ -1,0 +1,15 @@
+.git
+.codex
+.agents
+node_modules
+**/dist
+apps/client/android
+.env
+data
+backups
+coverage
+test-results
+playwright-report
+artifacts
+secrets
+*.sqlite*

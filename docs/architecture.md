@@ -6,7 +6,7 @@ Status: approved and implemented as the first working release. See [implementati
 
 ## Product boundaries
 
-An Android app and a desktop website share one personal workspace. Both support offline writing and synchronize through a server owned by the user. The first version includes Markdown with formatting buttons and preview, checklists, notebooks, pinned notes, search, trash, export, and backup/restore.
+An Android app and a desktop website share one personal workspace. Both support offline writing and synchronize through a server owned by the user. The default interface is one column of note titles or first lines, with Note and List templates. Three-second selection exposes optional bulk tags. Metadata, Markdown preview, search, trash, export, and backup/restore are available through extra actions. Existing notebook and pin data is preserved.
 
 The current app has no authentication or registration. Android opens directly into local notes and server sync is optional. Deployment starts on a local network over HTTP; HTTPS remains an optional transport. Anyone who can reach the server can read and change notes. End-to-end encryption is a separate future design decision, not a configuration switch.
 

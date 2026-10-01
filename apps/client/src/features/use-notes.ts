@@ -3,12 +3,13 @@ import { Capacitor } from '@capacitor/core';
 import { retryDelay, type Entity } from '@absolute/domain';
 import { SyncError, type LocalRecord } from '@absolute/client-core';
 import type { Application } from '../bootstrap';
+import { errorMessage } from '../polish';
 
 export function useNotes(app: Application) {
   const [records, setRecords] = useState<LocalRecord[]>([]);
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(Boolean(app.sync));
-  const [status, setStatus] = useState('Saved on this device');
+  const [status, setStatus] = useState('Zapisano na tym urządzeniu');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -43,16 +44,16 @@ export function useNotes(app: Application) {
         setSaveFailed(false);
         setError('');
       } catch {
-        setStatus('Save failed · tap to retry');
+        setStatus('Błąd zapisu · dotknij, aby ponowić');
       }
     });
     await writes.current;
     if (failedSaves.current.size) return;
     if (!app.sync && !app.autoConnect) {
-      setStatus('Saved on this device');
+      setStatus('Zapisano na tym urządzeniu');
       return;
     }
-    setStatus('Syncing…');
+    setStatus('Synchronizacja…');
     try {
       if (!app.sync) {
         await app.connect('');
@@ -64,26 +65,29 @@ export function useNotes(app: Application) {
       const unsynced = next.some((record) => record.dirty || record.pending);
       setStatus(
         next.some((record) => record.conflict)
-          ? 'Review sync conflicts'
+          ? 'Sprawdź konflikty synchronizacji'
           : unsynced
-            ? 'Changes waiting to sync'
-            : 'Everything is synced',
+            ? 'Zmiany czekają na synchronizację'
+            : 'Wszystko zsynchronizowane',
       );
       await refresh();
       schedule(unsynced ? 800 : 30_000);
     } catch (cause) {
       if (!active.current) return;
       if (cause instanceof SyncError && cause.code === 'authentication') {
-        setStatus('Server needs updating');
-        setError(
-          'This server still requires authentication. Update it to the password-free version.',
-        );
+        setStatus('Serwer wymaga aktualizacji');
+        setError('Ten serwer nadal wymaga logowania. Zaktualizuj go do wersji bez hasła.');
       } else if (cause instanceof SyncError && cause.code === 'network') {
-        setStatus('Offline · saved on this device');
+        setStatus('Brak połączenia · zapisano na urządzeniu');
         schedule(retryDelay(retry.current++, Math.random()));
       } else {
-        setStatus('Sync needs attention');
-        setError(cause instanceof Error ? cause.message : 'Sync failed. Local notes are retained.');
+        setStatus('Synchronizacja wymaga uwagi');
+        setError(
+          errorMessage(
+            cause,
+            'Synchronizacja nie powiodła się. Lokalne notatki zostały zachowane.',
+          ),
+        );
       }
       await refresh();
     }
@@ -98,7 +102,7 @@ export function useNotes(app: Application) {
       })
       .catch((cause) => {
         setReady(true);
-        setError(String(cause));
+        setError(errorMessage(cause, 'Nie udało się odczytać notatek z pamięci urządzenia.'));
       });
     const online = () => schedule(100);
     const visible = () => {
@@ -152,7 +156,7 @@ export function useNotes(app: Application) {
         schedule();
         return result;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'The change could not be saved.');
+        setError(errorMessage(cause, 'Nie udało się zapisać zmiany.'));
         return undefined;
       }
     },
@@ -178,9 +182,9 @@ export function useNotes(app: Application) {
         } catch (cause) {
           failedSaves.current.set(entity.id, entity);
           setSaveFailed(true);
-          setStatus('Save failed · tap to retry');
+          setStatus('Błąd zapisu · dotknij, aby ponowić');
           setError(
-            `Could not save: ${cause instanceof Error ? cause.message : 'storage error'}. Keep this page open and export or copy your text.`,
+            `Nie udało się zapisać zmian. ${errorMessage(cause, 'Wystąpił błąd pamięci urządzenia.')} Nie zamykaj tej strony. Wyeksportuj lub skopiuj tekst.`,
           );
         } finally {
           pending.current--;

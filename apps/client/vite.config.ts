@@ -11,9 +11,10 @@ export default defineConfig({
       includeAssets: ['favicon.svg'],
       manifest: {
         name: 'AbsoluteNotes',
-        short_name: 'Notes',
+        short_name: 'Notatki',
+        lang: 'pl',
         description:
-          'A quiet place for your thoughts. Stored on your devices, synced to your server.',
+          'Proste listy i notatki. Zapis na urządzeniu i opcjonalna synchronizacja z Twoim serwerem.',
         theme_color: '#345b4a',
         background_color: '#f6f6f2',
         display: 'standalone',

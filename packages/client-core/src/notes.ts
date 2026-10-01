@@ -39,13 +39,40 @@ export class NotesService {
     return this.store.transaction((tx) => tx.meta());
   }
 
-  async createNote(notebookId: string | null = null): Promise<Note> {
+  async createNote(
+    notebookId: string | null = null,
+    template: 'note' | 'list' = 'note',
+  ): Promise<Note> {
     const note = newNote(this.runtime.id(), this.runtime.now(), notebookId);
+    note.template = template;
+    if (template === 'list') note.body = '- [ ] ';
     await this.store.transaction(async (tx) => {
       await this.checkNotebook(tx, note);
       await tx.put(localRecord(note));
     });
     return note;
+  }
+
+  async tagNotes(ids: string[], tag: string, remove = false): Promise<void> {
+    const name = tag.trim();
+    if (!name || name.length > 50) throw new DomainError('Use a tag between 1 and 50 characters.');
+    await this.store.transaction(async (tx) => {
+      for (const id of new Set(ids)) {
+        const record = await tx.get(id);
+        if (!record || record.draft.kind !== 'note' || record.draft.deleted)
+          throw new DomainError('One of these notes no longer exists.');
+        const tags = record.draft.tags ?? [];
+        const matching = (value: string) => value.toLocaleLowerCase() === name.toLocaleLowerCase();
+        const next = remove
+          ? tags.filter((value) => !matching(value))
+          : tags.some(matching)
+            ? tags
+            : [...tags, name];
+        const draft = { ...record.draft, tags: next, updatedAt: this.runtime.now() };
+        validateEntity(draft);
+        await tx.put({ ...record, draft, dirty: true });
+      }
+    });
   }
 
   async createNotebook(title: string): Promise<Entity> {
@@ -108,7 +135,7 @@ export class NotesService {
         const copy = {
           ...record.draft,
           id: this.runtime.id(),
-          title: `${record.draft.title.slice(0, 185)} (local copy)`,
+          title: `${record.draft.title.slice(0, 185)} (kopia lokalna)`,
           deleted: false,
           createdAt: this.runtime.now(),
           updatedAt: this.runtime.now(),

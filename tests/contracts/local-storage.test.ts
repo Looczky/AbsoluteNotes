@@ -53,7 +53,12 @@ for (const adapter of ['SQLite', 'IndexedDB'] as const)
     }
     it('persists complete records and metadata across reopening', async () => {
       const { db, reopen } = await open();
-      const record = localRecord(newNote('note', '2026-09-25T12:00:00.000Z'));
+      const record = localRecord({
+        ...newNote('note', '2026-09-25T12:00:00.000Z'),
+        template: 'list',
+        tags: ['Shopping'],
+        body: '- [x] Milk',
+      });
       const meta = { workspaceId: 'w', serverUrl: '', generation: 'g', cursor: 3 };
       await db.transaction(async (tx) => {
         await tx.put(record);

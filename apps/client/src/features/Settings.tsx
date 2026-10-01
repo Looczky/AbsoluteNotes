@@ -5,6 +5,7 @@ import type { LocalRecord } from '@absolute/client-core';
 import type { Entity } from '@absolute/domain';
 import { saveFile } from '../adapters/files';
 import { runtime, type Application } from '../bootstrap';
+import { counted, errorMessage } from '../polish';
 
 export function Settings({
   app,
@@ -33,7 +34,7 @@ export function Settings({
           entities.push({
             ...record.conflict.remote.entity,
             id: runtime.id(),
-            title: `${record.conflict.remote.entity.title.slice(0, 183)} (server copy)`,
+            title: `${record.conflict.remote.entity.title.slice(0, 183)} (kopia z serwera)`,
           });
       const archive = {
         format: 'absolute-notes',
@@ -46,9 +47,11 @@ export function Settings({
         JSON.stringify(archive, null, 2),
         'application/json',
       );
-      setMessage('Archive exported. Keep it somewhere separate from this device.');
+      setMessage('Wyeksportowano kopię zapasową. Zachowaj ją poza tym urządzeniem.');
     } catch (error) {
-      setMessage(String(error));
+      setMessage(
+        errorMessage(error, 'Nie udało się wyeksportować kopii zapasowej. Spróbuj ponownie.'),
+      );
     }
   }
   async function importFile(selected: File) {
@@ -59,9 +62,13 @@ export function Settings({
       const archive = archiveSchema.parse(JSON.parse(await selected.text()));
       const count = await app.notes.importEntities(archive.entities);
       await imported();
-      setMessage(`Imported ${count} items as new copies.`);
+      setMessage(
+        `Zaimportowano ${counted(count, 'element', 'elementy', 'elementów')} jako nowe kopie.`,
+      );
     } catch (error) {
-      setMessage(error instanceof Error ? `Import failed: ${error.message}` : 'Import failed.');
+      setMessage(
+        `Import nie powiódł się. ${errorMessage(error, 'Wybierz prawidłową kopię zapasową AbsoluteNotes w formacie JSON.')}`,
+      );
     } finally {
       setBusy(false);
       if (file.current) file.current.value = '';
@@ -71,9 +78,9 @@ export function Settings({
     try {
       await operation();
       await imported();
-      setMessage('Notebook updated.');
+      setMessage('Zaktualizowano notatnik.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not update notebook.');
+      setMessage(errorMessage(error, 'Nie udało się zaktualizować notatnika.'));
     }
   }
   return (
@@ -87,46 +94,53 @@ export function Settings({
       >
         <header>
           <div>
-            <span className="eyebrow">YOUR WORKSPACE</span>
-            <h2 id="settings-title">Settings & backups</h2>
+            <span className="eyebrow">TWOJE NOTATKI</span>
+            <h2 id="settings-title">Ustawienia i kopie zapasowe</h2>
           </div>
-          <button className="icon-button" aria-label="Close settings" onClick={close}>
+          <button className="icon-button" aria-label="Zamknij ustawienia" onClick={close}>
             <X size={20} />
           </button>
         </header>
         <div className="settings-server">
           <HardDrive size={22} />
           <div>
-            <strong>{app.sync ? 'Your server' : 'On this device'}</strong>
-            <p>{app.transport ? app.transport.serverUrl || location.origin : 'Sync is optional'}</p>
+            <strong>{app.sync ? 'Twój serwer' : 'Na tym urządzeniu'}</strong>
+            <p>
+              {app.transport
+                ? app.transport.serverUrl || location.origin
+                : 'Synchronizacja jest opcjonalna'}
+            </p>
           </div>
-          <span className="pill">{app.sync ? 'Connected' : 'Local'}</span>
+          <span className="pill">{app.sync ? 'Połączono' : 'Lokalnie'}</span>
         </div>
         <p className="muted">
-          Your notes are saved on this device. Connect a server to sync them across devices. Export
-          an archive whenever you want an additional copy.
+          Notatki są zapisywane na tym urządzeniu. Połącz się z serwerem, aby synchronizować je
+          między urządzeniami. Możesz też wyeksportować kopię zapasową.
         </p>
         <div className="settings-row">
           <div>
-            <strong>Export all notes</strong>
-            <p>A complete JSON archive, including notebooks and conflict copies.</p>
+            <strong>Eksportuj wszystkie notatki</strong>
+            <p>
+              Pełna kopia w formacie JSON, z notatnikami i obiema wersjami notatek w razie
+              konfliktu.
+            </p>
           </div>
           <button
             onClick={() => {
               void exportAll();
             }}
           >
-            <Download size={16} /> Export
+            <Download size={16} /> Eksportuj
           </button>
         </div>
         <div className="settings-row">
           <div>
-            <strong>Import an archive</strong>
-            <p>Imports as new copies, preserving your existing notes.</p>
+            <strong>Importuj kopię zapasową</strong>
+            <p>Dodaje nowe kopie, zachowując obecne notatki.</p>
           </div>
           <button disabled={busy} onClick={() => file.current?.click()}>
             <Upload size={16} />
-            {busy ? 'Importing…' : 'Import'}
+            {busy ? 'Importowanie…' : 'Importuj'}
           </button>
           <input
             ref={file}
@@ -144,75 +158,79 @@ export function Settings({
             {message}
           </p>
         )}
-        <div className="notebook-settings">
-          <h3>Notebooks</h3>
-          {records
-            .filter(
-              (record) =>
-                record.draft.kind === 'notebook' && (!record.draft.deleted || record.conflict),
-            )
-            .map((record) => (
-              <div key={record.id} className="notebook-setting">
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const title = String(new FormData(event.currentTarget).get('title') ?? '');
-                    void notebookAction(() => app.notes.save({ ...record.draft, title }));
-                  }}
-                >
-                  <input
-                    name="title"
-                    aria-label={`Rename notebook ${record.draft.title}`}
-                    defaultValue={record.draft.title}
-                    maxLength={200}
-                    required
-                  />
-                  <button type="submit">Rename</button>
-                  <button
-                    type="button"
-                    aria-label={`Delete notebook ${record.draft.title}`}
-                    onClick={() => {
-                      if (
-                        window.confirm('Delete this empty notebook? Notes must be moved out first.')
-                      )
-                        void notebookAction(() => app.notes.removeNotebook(record.id));
+        {records.some(
+          (record) =>
+            record.draft.kind === 'notebook' && (!record.draft.deleted || record.conflict),
+        ) && (
+          <div className="notebook-settings">
+            <h3>Notatniki</h3>
+            {records
+              .filter(
+                (record) =>
+                  record.draft.kind === 'notebook' && (!record.draft.deleted || record.conflict),
+              )
+              .map((record) => (
+                <div key={record.id} className="notebook-setting">
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const title = String(new FormData(event.currentTarget).get('title') ?? '');
+                      void notebookAction(() => app.notes.save({ ...record.draft, title }));
                     }}
                   >
-                    <Trash2 size={15} />
-                  </button>
-                </form>
-                {record.conflict && (
-                  <div className="notebook-conflict">
-                    <p>
-                      Notebook conflict. Server version:{' '}
-                      {record.conflict.remote?.entity.title ?? 'Deleted'}
-                    </p>
+                    <input
+                      name="title"
+                      aria-label={`Zmień nazwę notatnika ${record.draft.title}`}
+                      defaultValue={record.draft.title}
+                      maxLength={200}
+                      required
+                    />
+                    <button type="submit">Zmień nazwę</button>
                     <button
+                      type="button"
+                      aria-label={`Usuń notatnik ${record.draft.title}`}
                       onClick={() => {
-                        void notebookAction(() => app.notes.resolve(record.id, 'local'));
+                        if (
+                          window.confirm(
+                            'Usunąć ten pusty notatnik? Najpierw przenieś z niego wszystkie notatki.',
+                          )
+                        )
+                          void notebookAction(() => app.notes.removeNotebook(record.id));
                       }}
                     >
-                      Use mine
+                      <Trash2 size={15} />
                     </button>
-                    <button
-                      onClick={() => {
-                        void notebookAction(() => app.notes.resolve(record.id, 'remote'));
-                      }}
-                    >
-                      Use server
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          {!records.some((record) => record.draft.kind === 'notebook' && !record.draft.deleted) && (
-            <p className="muted">Create a notebook from the sidebar.</p>
-          )}
-        </div>
+                  </form>
+                  {record.conflict && (
+                    <div className="notebook-conflict">
+                      <p>
+                        Konflikt notatnika. Wersja z serwera:{' '}
+                        {record.conflict.remote?.entity.title ?? 'Usunięto'}
+                      </p>
+                      <button
+                        onClick={() => {
+                          void notebookAction(() => app.notes.resolve(record.id, 'local'));
+                        }}
+                      >
+                        Zachowaj moją
+                      </button>
+                      <button
+                        onClick={() => {
+                          void notebookAction(() => app.notes.resolve(record.id, 'remote'));
+                        }}
+                      >
+                        Użyj wersji z serwera
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
         <div className="settings-row">
           <div>
-            <strong>Sync server</strong>
-            <p>No account or password needed. Enter the address of your own server.</p>
+            <strong>Serwer synchronizacji</strong>
+            <p>Bez konta i hasła. Wpisz adres swojego serwera.</p>
           </div>
           <button
             onClick={() => {
@@ -220,7 +238,7 @@ export function Settings({
               close();
             }}
           >
-            <HardDrive size={16} /> {app.sync ? 'Server address' : 'Connect server'}
+            <HardDrive size={16} /> {app.sync ? 'Adres serwera' : 'Połącz z serwerem'}
           </button>
         </div>
         <p className="settings-version">AbsoluteNotes · 0.2.0</p>

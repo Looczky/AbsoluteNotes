@@ -9,6 +9,43 @@ function setup() {
   return { store, runtime, notes: new NotesService(store, runtime) };
 }
 describe('offline note operations', () => {
+  it('creates lists and adds or removes bulk tags without losing content', async () => {
+    const { notes } = setup();
+    const list = await notes.createNote(null, 'list');
+    const note = await notes.createNote();
+    expect(list).toMatchObject({ template: 'list', body: '- [ ] ' });
+    expect(list.tags).toBeUndefined();
+    await notes.save({ ...list, body: '- [x] Milk', tags: ['Home'] });
+    await notes.tagNotes([list.id, note.id, list.id], ' Shopping ');
+    await notes.tagNotes([list.id, note.id], 'shopping');
+    expect((await notes.list()).find((item) => item.id === list.id)?.draft).toMatchObject({
+      body: '- [x] Milk',
+      tags: ['Home', 'Shopping'],
+    });
+    expect((await notes.list()).find((item) => item.id === note.id)?.draft).toMatchObject({
+      tags: ['Shopping'],
+    });
+    await notes.tagNotes([list.id, note.id], 'SHOPPING', true);
+    expect((await notes.list()).find((item) => item.id === list.id)?.draft).toMatchObject({
+      tags: ['Home'],
+    });
+    expect((await notes.list()).find((item) => item.id === note.id)?.draft).toMatchObject({
+      tags: [],
+    });
+  });
+  it('rejects invalid bulk tags atomically', async () => {
+    const { notes } = setup();
+    const first = await notes.createNote();
+    const full = await notes.createNote();
+    await notes.save({ ...full, tags: Array.from({ length: 50 }, (_, i) => `tag ${i}`) });
+    await expect(notes.tagNotes([first.id], ' ')).rejects.toThrow('between 1 and 50');
+    await expect(notes.tagNotes([first.id], 'x'.repeat(51))).rejects.toThrow('between 1 and 50');
+    await expect(notes.tagNotes([first.id, full.id], 'extra')).rejects.toThrow('up to 50 tags');
+    await expect(notes.tagNotes([first.id, 'missing'], 'extra')).rejects.toThrow(
+      'no longer exists',
+    );
+    expect((await notes.list()).find((item) => item.id === first.id)?.draft).toEqual(first);
+  });
   it('binds a workspace once and rejects a different server or workspace', async () => {
     const { notes } = setup();
     const binding = { workspaceId: 'w', serverUrl: '', generation: 'g' };

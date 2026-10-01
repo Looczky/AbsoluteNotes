@@ -18,6 +18,8 @@ export const entitySchema = z.discriminatedUnion('kind', [
       notebookId: id.nullable(),
       pinned: z.boolean(),
       trashed: z.boolean(),
+      template: z.enum(['note', 'list']).optional(),
+      tags: z.array(z.string().trim().min(1).max(50)).max(50).optional(),
     })
     .strict(),
   z

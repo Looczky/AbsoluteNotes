@@ -14,6 +14,8 @@ export interface Note extends EntityBase {
   notebookId: string | null;
   pinned: boolean;
   trashed: boolean;
+  template?: 'note' | 'list';
+  tags?: string[];
 }
 export interface Notebook extends EntityBase {
   kind: 'notebook';
@@ -67,6 +69,15 @@ export function validateEntity(entity: Entity): Entity {
     throw new DomainError('Give your notebook a name.');
   if (entity.kind === 'note' && entity.body.length > BODY_LIMIT)
     throw new DomainError('This note is too large. Split it into smaller notes.');
+  if (entity.kind === 'note') {
+    if (entity.template !== undefined && !['note', 'list'].includes(entity.template))
+      throw new DomainError('Choose a note or list template.');
+    if (
+      entity.tags &&
+      (entity.tags.length > 50 || entity.tags.some((tag) => !tag.trim() || tag.length > 50))
+    )
+      throw new DomainError('Use up to 50 tags, each between 1 and 50 characters.');
+  }
   return entity;
 }
 
@@ -98,8 +109,22 @@ export function newNotebook(id: string, title: string, now: string): Notebook {
   return entity;
 }
 
-export function displayTitle(entity: Entity): string {
-  return entity.title.trim() || 'Untitled note';
+export function displayTitle(
+  entity: Entity,
+  fallback = { note: 'Untitled note', list: 'Untitled list' },
+): string {
+  if (entity.title.trim()) return entity.title.trim();
+  if (entity.kind === 'note') {
+    const firstLine = entity.body
+      .split('\n')
+      .map((line) =>
+        line.replace(/^\s*(?:[-*+]\s+\[[ xX]\]\s*|[-*+]\s+|\d+\.\s+|#{1,6}\s+|>\s*)/, '').trim(),
+      )
+      .find(Boolean);
+    if (firstLine) return firstLine;
+    if (entity.template === 'list') return fallback.list;
+  }
+  return fallback.note;
 }
 export function excerpt(note: Note): string {
   return note.body
@@ -124,7 +149,9 @@ export function sameEntity(a: Entity, b: Entity): boolean {
         a.body === b.body &&
         a.notebookId === b.notebookId &&
         a.pinned === b.pinned &&
-        a.trashed === b.trashed))
+        a.trashed === b.trashed &&
+        (a.template ?? 'note') === (b.template ?? 'note') &&
+        JSON.stringify(a.tags ?? []) === JSON.stringify(b.tags ?? [])))
   );
 }
 

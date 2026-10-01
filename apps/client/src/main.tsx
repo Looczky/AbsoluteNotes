@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { Capacitor } from '@capacitor/core';
 import { bootstrap } from './bootstrap';
 import { App } from './App';
+import { errorMessage } from './polish';
 import './styles.css';
 
 if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) registerSW({ immediate: true });
@@ -12,12 +13,12 @@ bootstrap()
   .catch((error) => {
     root.render(
       <main className="fatal">
-        <h1>We couldn’t open your notebook.</h1>
-        <p>{error instanceof Error ? error.message : 'Local storage is unavailable.'}</p>
+        <h1>Nie udało się otworzyć notatek.</h1>
+        <p>{errorMessage(error, 'Pamięć urządzenia jest niedostępna.')}</p>
         <p>
-          Check your browser’s storage settings, then reload. Existing data has not been cleared.
+          Sprawdź ustawienia pamięci przeglądarki i odśwież stronę. Twoje dane nie zostały usunięte.
         </p>
-        <button onClick={() => location.reload()}>Try again</button>
+        <button onClick={() => location.reload()}>Spróbuj ponownie</button>
       </main>,
     );
   });

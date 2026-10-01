@@ -19,6 +19,9 @@ describe('note rules', () => {
     note.body = '# Żółw 🐢\n- [ ] Bring café notes\n';
     expect(validateEntity(note)).toEqual(note);
     expect(displayTitle({ ...note, title: ' hello ' })).toBe('hello');
+    expect(displayTitle(note)).toBe('Żółw 🐢');
+    expect(displayTitle({ ...note, body: '\n- [x] Milk\n- [ ] Eggs' })).toBe('Milk');
+    expect(displayTitle({ ...note, template: 'list', body: '- [ ] ' })).toBe('Untitled list');
     expect(excerpt(note)).toBe('Żółw 🐢 - Bring café notes');
     expect(wordCount('')).toBe(0);
     expect(wordCount(' a\n b  c ')).toBe(3);
@@ -32,19 +35,26 @@ describe('note rules', () => {
       { createdAt: 'bad' },
       { updatedAt: 'bad' },
       { body: 'a'.repeat(BODY_LIMIT + 1) },
+      { tags: [''] },
+      { tags: ['a'.repeat(51)] },
+      { tags: Array.from({ length: 51 }, (_, index) => String(index)) },
     ])
       expect(() => validateEntity({ ...note, ...patch })).toThrow();
     expect(() => validateEntity({ ...note, body: 'a'.repeat(BODY_LIMIT) })).not.toThrow();
+    expect(() => validateEntity({ ...note, template: 'list', tags: ['Shopping'] })).not.toThrow();
     expect(() => newNotebook('book', '  ', now)).toThrow('name');
     expect(newNotebook('book', ' Work ', now).title).toBe('Work');
   });
   it('compares persisted fields independently of object key order', () => {
     const note = newNote('note', now);
     expect(sameEntity(note, { ...note })).toBe(true);
+    expect(sameEntity(note, { ...note, template: 'note', tags: [] })).toBe(true);
     for (const patch of [
       { id: 'other' },
       { title: 'other' },
       { body: 'other' },
+      { template: 'list' as const },
+      { tags: ['Shopping'] },
       { notebookId: 'book' },
       { pinned: true },
       { trashed: true },
